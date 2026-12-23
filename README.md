@@ -223,12 +223,12 @@ tested on low-end laptop (ASUS TUF FX505DT with Ryzen 7 3750H)
 
 | Cleanup Tool | Average FPS
 |--------------|--------------
-| Broom | 48.02
-| **Cull** | 24.12
-| Trove | 16.41
-| Scythe | 12.62
-| Maid | 2.54
-| Janitor | 1.23
+| Broom | 58.85
+| **Cull** | 35.73
+| Trove | 19.75
+| Scythe | 15.53
+| Maid | 2.35
+| Janitor | 1.19
 
 # About AI
 
