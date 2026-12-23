@@ -48,6 +48,7 @@ type CullObject = {
 	_keys: { [any]: number },
 	_cleaning: boolean,
 	_linkConn: RBXScriptConnection?,
+	_requestDestroy: boolean?,
 }
 
 export type Cull = typeof(setmetatable({} :: CullObject, Cull))
@@ -62,6 +63,7 @@ function Cull.new(): Cull
 	self._objects = {}
 	self._keys = {}
 	self._cleaning = false
+	self._requestDestroy = false
 
 	return (self :: any)
 end
@@ -432,6 +434,10 @@ function Cull.Clean(self: Cull)
 	end
 
 	self._cleaning = false
+
+	if self._requestDestroy then
+		self:Destroy()
+	end
 end
 
 --[=[
@@ -558,7 +564,8 @@ end
 ]=]
 function Cull.Destroy(self: Cull)
 	if self._cleaning then
-		warn("Cull:Destroy() called while cleaning. This will not destroy the Cull.")
+		self._requestDestroy = true
+		-- warn("Cull:Destroy() called while cleaning. This will not destroy the Cull.")
 		return
 	end
 
