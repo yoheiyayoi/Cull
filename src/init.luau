@@ -3,7 +3,7 @@
 
 -- Cull
 -- yoheiyayoi
--- December 23, 2026 (v1.2.1)
+-- December 24, 2026 (v1.2.2)
 
 --[=[
 	@class Cull
@@ -33,6 +33,8 @@ const FN_MARKER = newproxy()
 const THREAD_MARKER = newproxy()
 const INSTANCE_MARKER = newproxy()
 const CONNECTION_MARKER = newproxy()
+
+local freeThread: thread? = nil
 
 const Cull = {}
 Cull.ClassName = "Cull"
@@ -72,7 +74,6 @@ local function onError(err: any)
 	warn(`Cull Cleanup failed: {debug.traceback(tostring(err), 2)}`)
 end
 
--- Returns the cleanup method, or nil plus a reason message on failure
 local function getObjectCleanupMethod(object: any): (any?, string?)
 	local objType = typeof(object)
 
@@ -99,13 +100,34 @@ local function getObjectCleanupMethod(object: any): (any?, string?)
 	return nil, `Failed to get cleanup function for object {objType}: {tostring(object)}`
 end
 
+local function call(fn: () -> ())
+	local thread = freeThread
+	freeThread = nil -- this worker is busy
+	fn()
+	freeThread = thread -- done, ready for the next job
+end
+
+local function worker()
+	while true do
+		call(coroutine.yield()) -- sleep until given a function
+	end
+end
+
+local function runFunction(fn: () -> ())
+	if not freeThread then
+		freeThread = coroutine.create(worker)
+		coroutine.resume(freeThread :: any)
+	end
+	task.spawn(freeThread :: thread, fn)
+end
+
 local function cleanObject(object: any, method: any)
 	if method == INSTANCE_MARKER then
 		object:Destroy()
 	elseif method == CONNECTION_MARKER then
 		object:Disconnect()
 	elseif method == FN_MARKER then
-		object()
+		runFunction(object)
 	elseif method == THREAD_MARKER then
 		local status = coroutine.status(object)
 		if coroutine.running() == object or status == "dead" then
@@ -378,7 +400,7 @@ local function runCleanup(self: Cull, objects: { [any]: any }, n: number)
 		elseif method == INSTANCE_MARKER then
 			object:Destroy()
 		elseif method == FN_MARKER then
-			object()
+			runFunction(object)
 		elseif method then
 			cleanObject(object, method) -- threads
 		end
