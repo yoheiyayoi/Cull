@@ -107,9 +107,20 @@ local function cleanObject(object: any, method: any)
 	elseif method == FN_MARKER then
 		object()
 	elseif method == THREAD_MARKER then
-		if coroutine.running() == object or not pcall(task.cancel, object) then
+		local status = coroutine.status(object)
+		if coroutine.running() == object or status == "dead" then
+			return
+		end
+
+		if status == "suspended" then
+			local ok = pcall(task.cancel, object)
+			if not ok then
+				task.defer(task.cancel, object)
+			end
+		else
 			task.defer(task.cancel, object)
 		end
+		
 	elseif method then
 		if const cleanFn = object[method] then
 			(cleanFn :: any)(object)
@@ -370,23 +381,30 @@ end
 	Errors in one cleanup are warned, and the rest still run.
 	The Cull can be used again afterwards.
 ]=]
+
 function Cull.Clean(self: Cull)
-	if self._cleaning then
-		return
-	end
+    if self._cleaning then
+        return
+    end
 
-	self._cleaning = true
-	self._i = 1
+    self._cleaning = true
 
-	const objects, n = self._objects, self._n
-	while self._i <= n do
-		xpcall(runCleanup, onError, self, objects, n)
-	end
+    local objects = self._objects
+    local keys = self._keys
+    local n = self._n
 
-	table.clear(objects)
-	table.clear(self._keys)
-	self._n = 0
-	self._cleaning = false
+    self._objects = {}
+    self._keys = {}
+    self._n = 0
+    self._i = 1
+
+    while self._i <= n do
+        xpcall(runCleanup, onError, self, objects, n)
+    end
+
+    table.clear(objects)
+    table.clear(keys)
+    self._cleaning = false
 end
 
 --[=[
