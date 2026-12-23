@@ -17,19 +17,24 @@
 	cull:Add(workspace.ChildAdded:Connect(print)) -- disconnected on clean
 	cull:Connect(workspace.ChildAdded, print) -- disconnected on clean (short version of above)
 	cull:Add(function() print("bye") end) -- called on clean
-	cull:Add(task.spawn(longLoop)) -- cancelled on clean
+	cull:Add(task.spawn(longLoop)) -- cancelled on cleans
 
 	cull:Clean() -- cleans everything, Cull can be reused after
 	cull:Destroy() -- cleans everything, Cull can NOT be reused
+	
+	For optimal performance: 
+    - Only use keys whenever necessary
+    - Don't specify a cleanup method if already supported (function, thread, instance, RBXScriptConnection, object/signal [:destroy :Destroy :disconnect :Disconnect])
+	
 	```
 ]=]
 
-local FN_MARKER = newproxy()
-local THREAD_MARKER = newproxy()
-local INSTANCE_MARKER = newproxy()
-local CONNECTION_MARKER = newproxy()
+const FN_MARKER = newproxy()
+const THREAD_MARKER = newproxy()
+const INSTANCE_MARKER = newproxy()
+const CONNECTION_MARKER = newproxy()
 
-local Cull = {}
+const Cull = {}
 Cull.ClassName = "Cull"
 Cull.__index = Cull
 
@@ -40,6 +45,7 @@ type CullObject = {
 	_objects: { [any]: any },
 	_keys: { [any]: number },
 	_cleaning: boolean,
+	_linkConn: RBXScriptConnection?,
 }
 
 export type Cull = typeof(setmetatable({} :: CullObject, Cull))
@@ -76,6 +82,8 @@ local function getObjectCleanupMethod(object: any): (any?, string?)
 		return CONNECTION_MARKER
 	elseif objType == "function" then
 		return FN_MARKER
+	elseif objType == "thread" then
+		return THREAD_MARKER
 	elseif objType == "table" then
 		if type(object.Disconnect) == "function" then
 			return "Disconnect"
@@ -84,9 +92,8 @@ local function getObjectCleanupMethod(object: any): (any?, string?)
 		elseif type(object.destroy) == "function" then
 			return "destroy"
 		end
+		
 		return nil, `Unable to cleanup {object}: missing cleanup method`
-	elseif objType == "thread" then
-		return THREAD_MARKER
 	end
 
 	return nil, `Failed to get cleanup function for object {objType}: {tostring(object)}`
@@ -104,8 +111,7 @@ local function cleanObject(object: any, method: any)
 			task.defer(task.cancel, object)
 		end
 	elseif method then
-		local cleanFn = object[method]
-		if cleanFn then
+		if const cleanFn = object[method] then
 			(cleanFn :: any)(object)
 		end
 	end
@@ -114,7 +120,7 @@ end
 --// main
 
 local function detach(self: Cull, key: any, index: number)
-	local objects = self._objects
+	const objects = self._objects
 	self._keys[key] = nil
 
 	objects[index] = nil
@@ -191,7 +197,7 @@ function Cull.Add<T>(self: Cull, object: T, cleanupMethod: string?, key: string?
 		end
 	end
 
-	local objects, n = self._objects, self._n
+	const objects, n = self._objects, self._n
 	objects[n + 1] = object
 	objects[n + 2] = method
 	self._n = n + 2
@@ -225,10 +231,9 @@ end
 	```
 ]=]
 function Cull.AddBulk<T...>(self: Cull, ...: T...)
-	local n = select("#", ...)
+	const n = select("#", ...)
 	for i = 1, n do
-		local object = select(i, ...)
-		print(object)
+		const object = select(i, ...)
 		self:Add(object)
 	end
 end
@@ -260,7 +265,7 @@ function Cull.Set<T>(self: Cull, object: T, cleanupMethod: string?, key: string)
 		return object
 	end
 
-	local index = self._keys[key]
+	const index = self._keys[key]
 	if not index then
 		return self:Add(object, cleanupMethod, key)
 	end
@@ -274,8 +279,8 @@ function Cull.Set<T>(self: Cull, object: T, cleanupMethod: string?, key: string)
 		end
 	end
 
-	local objects = self._objects
-	local oldObject: any, oldMethod = objects[index], objects[index + 1]
+	const objects = self._objects
+	const oldObject: any, oldMethod = objects[index], objects[index + 1]
 	objects[index], objects[index + 1] = object, method
 
 	if oldObject ~= object :: any then
@@ -299,7 +304,7 @@ end
 	```
 ]=]
 function Cull.Get(self: Cull, key: any): any?
-	local index = self._keys[key]
+	const index = self._keys[key]
 	return index and self._objects[index]
 end
 
@@ -349,7 +354,6 @@ end
 
 local function runCleanup(self: Cull, objects: { [any]: any }, n: number)
 	local i = self._i
-
 	while i <= n do
 		local object, method = objects[i], objects[i + 1]
 		i += 2
@@ -374,8 +378,7 @@ function Cull.Clean(self: Cull)
 	self._cleaning = true
 	self._i = 1
 
-	local objects, n = self._objects, self._n
-
+	const objects, n = self._objects, self._n
 	while self._i <= n do
 		xpcall(runCleanup, onError, self, objects, n)
 	end
@@ -410,8 +413,11 @@ end
 
 --[=[
 	@param ins Instance
+    
 	Destroys the Cull automatically when `ins` is destroyed.
 	Warns and does nothing if `ins` is not a descendant of `game`.
+	
+	Cleans whenever re-attached or on :Destroy.
 
 	```lua
 	cull:AttachToInstance(script.Parent)
@@ -425,12 +431,18 @@ function Cull.AttachToInstance(self: Cull, ins: Instance)
 		warn("Instance is not a descendant of the game hierarchy", debug.traceback("", 2))
 		return nil
 	end
-
-	return self:Connect(ins.AncestryChanged, function(_, parent)
+	
+	if self._linkConn then
+		self._linkConn:Disconnect()
+	end
+	
+	self._linkConn = ins.AncestryChanged:Connect(function(_, parent)
 		if not parent or parent:IsDescendantOf(workspace) then
 			self:Destroy()
 		end
 	end)
+	
+	return nil
 end
 
 --[=[
@@ -450,16 +462,16 @@ function Cull.Remove(self: Cull, key: any): boolean
 		return false
 	end
 
-	local index = self._keys[key]
+	const index = self._keys[key]
 	if not index then
 		return false
 	end
 
-	local objects = self._objects
-	local object, method = objects[index], objects[index + 1]
+	const objects = self._objects
+	const object, method = objects[index], objects[index + 1]
 	detach(self, key, index)
 
-	local ok, err = pcall(cleanObject, object, method)
+	const ok, err = pcall(cleanObject, object, method)
 	if not ok then
 		onError(err)
 	end
@@ -484,12 +496,12 @@ function Cull.Pop(self: Cull, key: any): any?
 		return nil
 	end
 
-	local index = self._keys[key]
+	const index = self._keys[key]
 	if not index then
 		return nil
 	end
 
-	local object = self._objects[index]
+	const object = self._objects[index]
 	detach(self, key, index)
 
 	return object
@@ -506,6 +518,12 @@ function Cull.Destroy(self: Cull)
 	end
 
 	self:Clean()
+	
+	if self._linkConn then
+		self._linkConn:Disconnect()
+		self._linkConn = nil
+	end
+	
 	table.clear(self)
 	setmetatable(self, nil)
 end
