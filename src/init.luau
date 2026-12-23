@@ -3,7 +3,7 @@
 
 -- Cull
 -- yoheiyayoi
--- December 22, 2026 (v1.2.0)
+-- December 23, 2026 (v1.2.1)
 
 --[=[
 	@class Cull
@@ -120,7 +120,7 @@ local function cleanObject(object: any, method: any)
 		else
 			task.defer(task.cancel, object)
 		end
-		
+
 	elseif method then
 		if const cleanFn = object[method] then
 			(cleanFn :: any)(object)
@@ -243,6 +243,7 @@ end
 ]=]
 function Cull.AddBulk<T...>(self: Cull, ...: T...)
 	const n = select("#", ...)
+
 	for i = 1, n do
 		const object = select(i, ...)
 		self:Add(object)
@@ -364,14 +365,22 @@ function Cull.Extend(self: Cull, key: string?): Cull
 end
 
 local function runCleanup(self: Cull, objects: { [any]: any }, n: number)
-	local i = self._i
-	while i <= n do
+	for i = self._i, n, 2 do
 		local object, method = objects[i], objects[i + 1]
-		i += 2
-		self._i = i
+		self._i = i + 2 -- saved first, so an error skips only this item
 
-		if method then
-			cleanObject(object, method)
+		if type(method) == "string" then -- table with a cleanup method
+			if local cleanFn = object[method] then
+				(cleanFn :: any)(object)
+			end
+		elseif method == CONNECTION_MARKER then
+			object:Disconnect()
+		elseif method == INSTANCE_MARKER then
+			object:Destroy()
+		elseif method == FN_MARKER then
+			object()
+		elseif method then
+			cleanObject(object, method) -- threads
 		end
 	end
 end
@@ -383,28 +392,24 @@ end
 ]=]
 
 function Cull.Clean(self: Cull)
-    if self._cleaning then
-        return
-    end
+    local n = self._n
+	if self._cleaning or n == 0 then
+		return -- empty cull
+	end
 
     self._cleaning = true
+	local objects = self._objects
 
-    local objects = self._objects
-    local keys = self._keys
-    local n = self._n
+	self._objects = {}
+	self._keys = {}
+	self._n = 0
+	self._i = 1
 
-    self._objects = {}
-    self._keys = {}
-    self._n = 0
-    self._i = 1
+	while self._i <= n do
+		xpcall(runCleanup, onError, self, objects, n)
+	end
 
-    while self._i <= n do
-        xpcall(runCleanup, onError, self, objects, n)
-    end
-
-    table.clear(objects)
-    table.clear(keys)
-    self._cleaning = false
+	self._cleaning = false
 end
 
 --[=[

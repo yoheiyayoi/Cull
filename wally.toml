@@ -1,7 +1,7 @@
 [package]
 name = "yoheiyayoi/cull"
 description = "🧹 Roblox cleanup library. ⚡ Ultra fast and safer Janitor/Trove/Maid alternative."
-version = "1.2.0"
+version = "1.2.1"
 license = "MIT"
 authors = ["yohei_yayoi"]
 repository = "https://github.com/yoheiyayoi/Cull"
