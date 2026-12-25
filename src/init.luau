@@ -3,7 +3,7 @@
 
 -- Cull
 -- yoheiyayoi
--- December 24, 2026 (v1.2.2)
+-- December 25, 2026 (v1.3)
 
 --[=[
 	@class Cull
@@ -438,6 +438,14 @@ function Cull.Clean(self: Cull)
 	if self._requestDestroy then
 		self:Destroy()
 	end
+end
+
+--[=[
+	@return boolean
+	Returns true if the Cull is currently cleaning.
+]=]
+function Cull.IsCleaning(self: Cull): boolean
+	return self._cleaning == true
 end
 
 --[=[
