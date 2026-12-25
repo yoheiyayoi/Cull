@@ -70,7 +70,9 @@ A quick overview of all available Cull methods.
 | `Cull:Clone(instance)` | Clones an Instance and adds the clone to Cull. |
 | `Cull:Extend(key?)` | Creates a child Cull instance that gets cleaned up when the parent is cleaned. Optionally assigns a key to the child. |
 | `Cull:Connect(signal, fn)` | Connects a function to an RBXScriptSignal and automatically tracks the connection. |
+| `Cull:BindToRenderStep(name, priority, fn)` | Shorthand for `cull:Add(RunService:BindToRenderStep(name, priority, fn))`. |
 | `Cull:AttachToInstance(instance)` | Automatically destroys Cull when the specified Instance is destroyed. |
+| `Cull:UnAttach()` | Detaches the Cull from the instance it was attached to. Does not clean or destroy the Cull. |
 | `Cull:Remove(key)` | Removes and cleans up the object stored under the specified key. |
 | `Cull:Pop(key)` | Removes and returns an object without cleaning it up. |
 | `Cull:Clean()` | Cleans up all tracked objects. The Cull instance can be reused afterward. |
