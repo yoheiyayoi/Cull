@@ -1,5 +1,6 @@
 --!optimize 2
 --!strict
+local RunService = game:GetService("RunService")
 
 -- Cull
 -- yoheiyayoi
@@ -510,6 +511,34 @@ function Cull.Connect(self: Cull, signal: any, fn: (...any) -> ())
 	end
 
 	return self:Add(signal:Connect(fn))
+end
+
+--[=[
+	@param name string
+	@param priority number
+	@param fn (dt: number) -> ()
+	Binds `fn` to the render step and adds the connection.
+	Shorthand for `cull:Add(RunService:BindToRenderStep(name, priority, fn))`.
+	cull will call `RunService:UnbindFromRenderStep` on cleanup.
+
+	```lua
+	cull:BindToRenderStep("MyRenderStep", Enum.RenderPriority.Camera.Value, function(dt)
+		print("Rendering", dt)
+	end)
+	```
+]=]
+function Cull.BindToRenderStep(self: Cull, name: string, priority: number, fn: (dt: number) -> ())
+	if self._cleaning then
+		warn("Cannot call Cull:BindToRenderStep() while cleaning", debug.traceback("", 2))
+		return nil
+	end
+
+	RunService:BindToRenderStep(name, priority, fn)
+
+	self:Add(function()
+		RunService:UnbindFromRenderStep(name)
+	end)
+	return nil
 end
 
 --[=[
