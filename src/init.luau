@@ -547,6 +547,17 @@ function Cull.AttachToInstance(self: Cull, ins: Instance)
 end
 
 --[=[
+	Detaches the Cull from the instance it was attached to.
+	Does not clean or destroy the Cull.
+]=]
+function Cull.UnAttach(self: Cull)
+	if self._linkConn then
+		self._linkConn:Disconnect()
+		self._linkConn = nil
+	end
+end
+
+--[=[
 	@param key any
 	@return boolean
 	Removes the object stored under `key` AND cleans it up.
