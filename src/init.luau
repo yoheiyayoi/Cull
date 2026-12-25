@@ -44,6 +44,7 @@ Cull.__index = Cull
 type CullObject = {
 	_n: number,
 	_i: number,
+	_dead: number,
 	_objects: { [any]: any },
 	_keys: { [any]: number },
 	_cleaning: boolean,
@@ -60,6 +61,7 @@ export type Cull = typeof(setmetatable({} :: CullObject, Cull))
 function Cull.new(): Cull
 	local self = setmetatable({}, Cull)
 	self._n = 0
+	self._dead = 0
 	self._objects = {}
 	self._keys = {}
 	self._cleaning = false
@@ -154,6 +156,36 @@ end
 
 --// main
 
+-- slides live entries to the front, keeping their order
+local function compact(self: Cull)
+	local objects, keys, n = self._objects, self._keys, self._n
+
+	local keyAt = {} -- index -> key
+	for key, index in keys do
+		keyAt[index] = key
+	end
+
+	local j = 1
+	for i = 1, n, 2 do
+		local method = objects[i + 1]
+		if method then
+			objects[j], objects[j + 1] = objects[i], method
+			local key = keyAt[i]
+			if key then
+				keys[key] = j
+			end
+			j += 2
+		end
+	end
+
+	for i = j, n do
+		objects[i] = nil
+	end
+
+	self._n = j - 1
+	self._dead = 0
+end
+
 local function detach(self: Cull, key: any, index: number)
 	const objects = self._objects
 	self._keys[key] = nil
@@ -161,14 +193,24 @@ local function detach(self: Cull, key: any, index: number)
 	objects[index] = nil
 	objects[index + 1] = false -- tombstone
 
-	-- trim trailing tombstones so the array doesn't grow forever
 	local n = self._n
+	local dead = self._dead + 1
+
+	-- trim trailing tombstones
 	while n > 0 and objects[n] == false do
 		objects[n] = nil
 		objects[n - 1] = nil
 		n -= 2
+		dead -= 1
 	end
+
 	self._n = n
+	self._dead = dead
+
+	-- compact once over half the entries are dead (n / 2 = entry count)
+	if dead > 32 and dead > n / 4 then
+		compact(self)
+	end
 end
 
 --[=[
@@ -198,50 +240,50 @@ end
 	```
 ]=]
 function Cull.Add<T>(self: Cull, object: T, cleanupMethod: string?, key: string?): T
-	if self._cleaning then
-		warn("Cannot call Cull:Add() while cleaning", debug.traceback("", 2))
-		return object
-	end
+    if self._cleaning then
+        warn("Cannot call Cull:Add() while cleaning", debug.traceback("", 2))
+        return object
+    end
 
-	if object == nil then
-		warn("Cull:Add() failed because object is nil", debug.traceback("", 2))
-		return object :: T
-	end
+    if object == nil then
+        warn("Cull:Add() failed because object is nil", debug.traceback("", 2))
+        return object :: T
+    end
 
-	if key ~= nil then
-		if typeof(key) ~= "string" then
-			warn(`Cull:Add() failed because key {tostring(key)} is not a string`, debug.traceback("", 2))
-			return object :: T
-		elseif key == "" then
-			warn("Cull:Add() failed because key is an empty string", debug.traceback("", 2))
-			return object :: T
-		elseif self._keys[key] then
-			warn(`Cull:Add() failed because key {key} is already in use`, debug.traceback("", 2))
-			return object :: T
-		end
-	end
+    if key ~= nil then
+        if typeof(key) ~= "string" then
+            warn(`Cull:Add() failed because key {tostring(key)} is not a string`, debug.traceback("", 2))
+            return object :: T
+        elseif key == "" then
+            warn("Cull:Add() failed because key is an empty string", debug.traceback("", 2))
+            return object :: T
+        elseif self._keys[key] then
+            warn(`Cull:Add() failed because key {key} is already in use`, debug.traceback("", 2))
+            return object :: T
+        end
+    end
 
-	local method, reason
-	if cleanupMethod then
-		method = cleanupMethod
-	else
-		method, reason = getObjectCleanupMethod(object)
-		if not method then
-			warn(reason, debug.traceback("", 2))
-			return object :: T
-		end
-	end
+    local method, reason
+    if cleanupMethod then
+        method = cleanupMethod
+    else
+        method, reason = getObjectCleanupMethod(object)
+        if not method then
+            warn(reason, debug.traceback("", 2))
+            return object :: T
+        end
+    end
 
-	const objects, n = self._objects, self._n
-	objects[n + 1] = object
-	objects[n + 2] = method
-	self._n = n + 2
+    const objects, n = self._objects, self._n
+    objects[n + 1] = object
+    objects[n + 2] = method
+    self._n = n + 2
 
-	if key ~= nil then
-		self._keys[key] = n + 1
-	end
+    if key ~= nil then
+        self._keys[key] = n + 1
+    end
 
-	return object :: T
+    return object :: T
 end
 
 --[=[
