@@ -30,14 +30,14 @@ local RunService = game:GetService("RunService")
 	```
 ]=]
 
-const FN_MARKER = newproxy()
-const THREAD_MARKER = newproxy()
-const INSTANCE_MARKER = newproxy()
-const CONNECTION_MARKER = newproxy()
+local FN_MARKER = newproxy()
+local THREAD_MARKER = newproxy()
+local INSTANCE_MARKER = newproxy()
+local CONNECTION_MARKER = newproxy()
 
 local freeThread: thread? = nil
 
-const Cull = {}
+local Cull = {}
 Cull.ClassName = "Cull"
 Cull.__index = Cull
 
