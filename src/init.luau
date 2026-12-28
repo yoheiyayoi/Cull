@@ -4,7 +4,7 @@ local RunService = game:GetService("RunService")
 
 -- Cull
 -- yoheiyayoi
--- December 25, 2026 (v1.3)
+-- December 29, 2026 (v1.4)
 
 --[=[
 	@class Cull
@@ -567,7 +567,7 @@ function Cull.AttachToInstance(self: Cull, ins: Instance)
 	end
 	
 	self._linkConn = ins.AncestryChanged:Connect(function(_, parent)
-		if not parent or parent:IsDescendantOf(workspace) then
+		if not parent or not parent:IsDescendantOf(workspace) then
 			self:Destroy()
 		end
 	end)
