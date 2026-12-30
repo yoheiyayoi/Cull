@@ -32,13 +32,13 @@ For Wally:
 
 ```toml
 [dependencies]
-Cull = "yoheiyayoi/cull@^1.1.0"
+Cull = "yoheiyayoi/cull@^1.4.0"
 ```
 
 For Ember:
 ```toml
 [dependencies]
-Cull = { name = "yoheiyayoi/cull", version = "^1.1.0", index = "wally" }
+Cull = { name = "yoheiyayoi/cull", version = "^1.4.0", index = "wally" }
 
 [indices]
 wally = "https://github.com/UpliftGames/wally-index"
